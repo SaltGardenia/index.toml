@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import version as distribution_version
 from pathlib import Path
@@ -150,8 +151,10 @@ def test_cli(tmp_path, capsys):
     assert cli("layer", "delete", "base") == 0
 
 
-def test_facade_supports_legacy_cli(monkeypatch, capsys):
-    def legacy_main(argv=None):
+def test_facade_supports_legacy_cli(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def legacy_main(argv: list[str] | None = None) -> int:
         assert argv == ["validate"]
         return 7
 
@@ -165,7 +168,9 @@ def test_facade_supports_legacy_cli(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(("command", "name"), [(main, "index-toml"), (cli_main, "index-toml-cli")])
-def test_help_names_the_invoked_command(command, name, capsys):
+def test_help_names_the_invoked_command(
+    command: Callable[[list[str]], int], name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit) as exit_info:
         command(["--help"])
     assert exit_info.value.code == 0
