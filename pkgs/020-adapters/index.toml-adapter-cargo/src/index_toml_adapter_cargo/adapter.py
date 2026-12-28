@@ -18,6 +18,13 @@ def _dependencies(doc):
                     yield condition, category, alias, declaration
 
 
+def _workspace_paths(workspace: dict, field: str) -> list[str]:
+    value = workspace.get(field, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise TypeError(f"Cargo workspace {field} must be a list of strings")
+    return value
+
+
 class CargoWorkspaceAdapter:
     name = "cargo"
     ecosystem = "cargo"
@@ -34,11 +41,14 @@ class CargoWorkspaceAdapter:
             if "workspace" not in root_doc and "package" not in root_doc:
                 raise ValueError("Expected a Cargo package or workspace")
             workspace = root_doc.get("workspace", {})
+            if not isinstance(workspace, dict):
+                raise TypeError("Expected a Cargo workspace table")
             excluded = {
-                path.resolve() for pattern in workspace.get("exclude", []) for path in root.glob(pattern)
+                path.resolve() for pattern in _workspace_paths(workspace, "exclude")
+                for path in root.glob(pattern)
             }
             directories = {
-                path.resolve() for pattern in workspace.get("members", [])
+                path.resolve() for pattern in _workspace_paths(workspace, "members")
                 for path in root.glob(pattern) if path.is_dir()
             } - excluded
             if "package" in root_doc:
