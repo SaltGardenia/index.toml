@@ -1,5 +1,8 @@
 import json
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import version as distribution_version
+from pathlib import Path
 
 import pytest
 from index_toml import IndexFile, IndexValidationError
@@ -108,8 +111,26 @@ def test_cooperating_writers_preserve_records(tmp_path):
     assert len(IndexFile(path).list_layers()) == 8
 
 
+def test_version_option_reports_each_entry_point_distribution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for command, prog, distribution in (
+        (main, "index-toml", "index.toml"),
+        (cli_main, "index-toml-cli", "index.toml-cli"),
+    ):
+        with pytest.raises(SystemExit) as exit_info:
+            command(["--version"])
+        assert exit_info.value.code == 0
+        assert capsys.readouterr().out == f"{prog} {distribution_version(distribution)}\n"
+    with pytest.raises(SystemExit) as exit_info:
+        cli_main(["--help"])
+    assert exit_info.value.code == 0
+    assert "--version" in capsys.readouterr().out
+    assert not (tmp_path / "index.toml").exists()
+
+
 def test_cli(tmp_path, capsys):
-    assert main is cli_main
     path = str(tmp_path / "index.toml")
 
     def cli(*args):
@@ -128,3 +149,29 @@ def test_cli(tmp_path, capsys):
     assert "unknown layer" in capsys.readouterr().err
     assert cli("package", "delete", "pkg") == 0
     assert cli("layer", "delete", "base") == 0
+
+
+def test_facade_supports_legacy_cli(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def legacy_main(argv: list[str] | None = None) -> int:
+        assert argv == ["validate"]
+        return 7
+
+    monkeypatch.setattr("index_toml.cli._main", legacy_main)
+    assert main(["validate"]) == 7
+    monkeypatch.setattr("sys.argv", ["index-toml", "--version"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"index-toml {distribution_version('index.toml')}\n"
+
+
+@pytest.mark.parametrize(("command", "name"), [(main, "index-toml"), (cli_main, "index-toml-cli")])
+def test_help_names_the_invoked_command(
+    command: Callable[[list[str]], int], name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        command(["--help"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.startswith(f"usage: {name} ")

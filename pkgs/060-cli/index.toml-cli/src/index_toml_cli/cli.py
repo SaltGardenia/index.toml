@@ -2,8 +2,9 @@
 
 import argparse
 import json
-from datetime import date, datetime, time
 from dataclasses import asdict
+from datetime import date, datetime, time
+from importlib.metadata import version as distribution_version
 from pathlib import Path
 
 from portalocker.exceptions import LockException
@@ -13,6 +14,10 @@ from index_toml_core import IndexFile
 from index_toml_core.workspace import check_workspace, sync_workspace
 
 from .adapters import ADAPTERS
+
+
+def _distribution(prog: str) -> str:
+    return "index.toml" if prog == "index-toml" else "index.toml-cli"
 
 
 def _object(value: str) -> dict:
@@ -31,8 +36,13 @@ def _json_toml_scalar(value):
     raise TypeError(f"Cannot represent {type(value).__name__} as JSON")
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="index-toml")
+def main(argv: list[str] | None = None, *, prog: str = "index-toml-cli") -> int:
+    parser = argparse.ArgumentParser(prog=prog)
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"{prog} {distribution_version(_distribution(prog))}",
+    )
     parser.add_argument("--file", help="index path (defaults to ./index.toml or the legacy pkgs/index.toml)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
