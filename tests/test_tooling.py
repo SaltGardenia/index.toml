@@ -148,3 +148,25 @@ def test_cli(tmp_path, capsys):
     assert "unknown layer" in capsys.readouterr().err
     assert cli("package", "delete", "pkg") == 0
     assert cli("layer", "delete", "base") == 0
+
+
+def test_facade_supports_legacy_cli(monkeypatch, capsys):
+    def legacy_main(argv=None):
+        assert argv == ["validate"]
+        return 7
+
+    monkeypatch.setattr("index_toml.cli._main", legacy_main)
+    assert main(["validate"]) == 7
+    monkeypatch.setattr("sys.argv", ["index-toml", "--version"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"index-toml {distribution_version('index.toml')}\n"
+
+
+@pytest.mark.parametrize(("command", "name"), [(main, "index-toml"), (cli_main, "index-toml-cli")])
+def test_help_names_the_invoked_command(command, name, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        command(["--help"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.startswith(f"usage: {name} ")
