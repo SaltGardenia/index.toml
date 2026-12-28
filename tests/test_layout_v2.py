@@ -131,6 +131,24 @@ def test_invalid_order_cannot_be_saved(layout: IndexFile, order: object) -> None
     assert layout.path.read_bytes() == original
 
 
+@pytest.mark.parametrize("ignored", [".venv", "build", "dist", "node_modules", "__pycache__"])
+def test_layout_discovery_ignores_generated_directories(layout: IndexFile, ignored: str) -> None:
+    layout.upgrade("2.0.0", write=True)
+    path = f"pkgs/40-services/{ignored}/nested"
+    manifest(layout.path.parent, path, "ignored", [])
+    report = layout.discover()
+    assert path not in report["discovered"]
+    assert path not in report["missing"] and path not in report["unregistered"]
+
+
+def test_layout_discovery_reports_an_ordinary_nested_project(layout: IndexFile) -> None:
+    layout.upgrade("2.0.0", write=True)
+    path = "pkgs/40-services/nested/control"
+    manifest(layout.path.parent, path, "control", [])
+    report = layout.discover()
+    assert path in report["discovered"] and path in report["unregistered"]
+
+
 def test_layout_drift_is_discovered_not_adopted(
     layout: IndexFile, run_index_cli: Callable
 ) -> None:
