@@ -1,5 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import version as distribution_version
+from pathlib import Path
 
 import pytest
 from index_toml import IndexFile, IndexValidationError
@@ -108,8 +110,26 @@ def test_cooperating_writers_preserve_records(tmp_path):
     assert len(IndexFile(path).list_layers()) == 8
 
 
+def test_version_option_reports_each_entry_point_distribution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for command, prog, distribution in (
+        (main, "index-toml", "index.toml"),
+        (cli_main, "index-toml-cli", "index.toml-cli"),
+    ):
+        with pytest.raises(SystemExit) as exit_info:
+            command(["--version"])
+        assert exit_info.value.code == 0
+        assert capsys.readouterr().out == f"{prog} {distribution_version(distribution)}\n"
+    with pytest.raises(SystemExit) as exit_info:
+        cli_main(["--help"])
+    assert exit_info.value.code == 0
+    assert "--version" in capsys.readouterr().out
+    assert not (tmp_path / "index.toml").exists()
+
+
 def test_cli(tmp_path, capsys):
-    assert main is cli_main
     path = str(tmp_path / "index.toml")
 
     def cli(*args):

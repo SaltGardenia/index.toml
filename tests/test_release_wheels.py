@@ -218,6 +218,21 @@ def test_release_candidate_wheels(request, tmp_path, mixed_workspace, upgrade):
     facade = shutil.which("index-toml", path=str(scripts))
     standalone = shutil.which("index-toml-cli", path=str(scripts))
     assert facade and standalone
+    for executable, prog, distribution in (
+        (facade, "index-toml", "index.toml"),
+        (standalone, "index-toml-cli", "index.toml-cli"),
+    ):
+        result = subprocess.run(
+            [executable, "--version"],
+            cwd=tmp_path,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr or result.stdout
+        assert result.stdout.strip() == f"{prog} {distribution_version(distribution)}"
     repository_index = Path(__file__).resolve().parents[1] / "index.toml"
     for executable in (facade, standalone):
         run(executable, "--file", repository_index, "validate")
