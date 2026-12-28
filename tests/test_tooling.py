@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import version as distribution_version
@@ -9,6 +11,20 @@ from index_toml import IndexFile, IndexValidationError
 from index_toml.cli import main
 from index_toml_cli import main as cli_main
 from portalocker.exceptions import LockException
+
+
+def test_quick_start_example_uses_repository_index() -> None:
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "examples/quick_start.py"],
+        cwd=root,
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "index.toml -> 070-facade (pkgs/070-facade)"
 
 
 def test_file_crud_and_sorting(tmp_path):
