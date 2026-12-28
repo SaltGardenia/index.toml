@@ -10,11 +10,21 @@ from index_toml_contracts import schema
 from jsonschema import Draft202012Validator
 
 
-def manifest(root: Path, path: str, name: str, dependencies: list[str]) -> Path:
+def manifest(
+    root: Path,
+    path: str,
+    name: str,
+    dependencies: list[str],
+    optional: dict[str, list[str]] | None = None,
+) -> Path:
     file = root / path / "pyproject.toml"
     file.parent.mkdir(parents=True, exist_ok=True)
+    optional_table = ""
+    if optional:
+        rows = "".join(f"{group}={json.dumps(deps)}\n" for group, deps in optional.items())
+        optional_table = f"\n[project.optional-dependencies]\n{rows}"
     file.write_text(
-        f'[project]\nname="{name}"\ndependencies={json.dumps(dependencies)}\n',
+        f'[project]\nname="{name}"\ndependencies={json.dumps(dependencies)}\n{optional_table}',
         encoding="utf8",
     )
     return file
@@ -103,6 +113,18 @@ def test_upgrade_and_resolve(layout: IndexFile, run_index_cli: Callable) -> None
         == 1
     )
     assert layout.path.read_bytes() == new
+
+
+def test_optional_dependencies_do_not_create_a_layer_edge(layout: IndexFile) -> None:
+    layout.upgrade("2.0.0", write=True)
+    root = layout.path.parent
+    manifest(root, "pkgs/20-base/a", "a_base", [], optional={"dev": ["b"]})
+    assert layout.read()["schema_version"] == "2.0.0"
+    assert layout.resolved()["packages"][0]["dependencies"] == []
+    manifest(root, "pkgs/20-base/a", "a_base", ["b"])
+    with pytest.raises(IndexValidationError, match="lower layer") as error:
+        load(layout.path)
+    assert "a-base (20-base" in str(error.value) and "-> b (40-services" in str(error.value)
 
 
 @pytest.mark.parametrize(
