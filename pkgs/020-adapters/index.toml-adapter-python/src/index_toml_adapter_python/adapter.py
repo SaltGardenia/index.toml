@@ -24,6 +24,13 @@ def _group_requirements(groups, name, chain=()):
             raise ValueError(f"Invalid dependency group entry in {name!r}: {entry!r}")
 
 
+def _workspace_paths(workspace: dict, field: str) -> list[str]:
+    value = workspace.get(field, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise TypeError(f"Python workspace {field} must be a list of strings")
+    return value
+
+
 class PythonWorkspaceAdapter:
     name = "python"
     ecosystem = "pypi"
@@ -39,10 +46,11 @@ class PythonWorkspaceAdapter:
             if "workspace" not in uv and "project" not in root_doc:
                 raise ValueError("Expected a Python project or uv workspace")
             excluded = {
-                path.resolve() for pattern in workspace.get("exclude", []) for path in root.glob(pattern)
+                path.resolve() for pattern in _workspace_paths(workspace, "exclude")
+                for path in root.glob(pattern)
             }
             directories = {
-                path.resolve() for pattern in workspace.get("members", [])
+                path.resolve() for pattern in _workspace_paths(workspace, "members")
                 for path in root.glob(pattern) if path.is_dir()
             } - excluded
             if "project" in root_doc and (uv.get("package") is not False or "workspace" not in uv):
