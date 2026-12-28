@@ -1,9 +1,33 @@
 import shutil
 from pathlib import Path
 
+import pytest
 from index_toml_adapter_python import PythonWorkspaceAdapter
 
 FIXTURE = Path(__file__).parent / "fixtures/mixed-workspace"
+
+
+@pytest.mark.parametrize("field", ["members", "exclude"])
+@pytest.mark.parametrize("value", ['"abc"', "42", '["python/app", 3]'])
+def test_malformed_workspace_lists_are_diagnosed(tmp_path: Path, field: str, value: str) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "pyproject.toml").write_text(f"[tool.uv.workspace]\n{field} = {value}\n", encoding="utf-8")
+    snapshot = PythonWorkspaceAdapter().discover(root)
+    diagnostic, = snapshot.diagnostics
+    assert diagnostic.code == "python_manifest_error"
+    assert diagnostic.manifest == "pyproject.toml"
+    assert field in diagnostic.message
+
+
+def test_valid_member_and_exclude_globs_still_work(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    shutil.copytree(FIXTURE, root)
+    snapshot = PythonWorkspaceAdapter().discover(root)
+    assert not snapshot.diagnostics
+    assert {member.path for member in snapshot.members} == {"python/app", "python/shared"}
+    edge, = snapshot.dependencies
+    assert (edge.target, edge.category) == ("python/shared", "runtime")
 
 
 def test_inherited_sources_and_member_override(tmp_path):
